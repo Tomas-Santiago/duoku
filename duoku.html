@@ -1,0 +1,770 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Duoku</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: #eef1ee;
+  color: #222;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+/* ── Topbar ── */
+.topbar { background: #fff; border-bottom: 1px solid #bbb; padding: 10px 24px; }
+.topbar-inner { max-width: 1000px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+.logo { font-size: 22px; font-weight: bold; }
+.logo span { color: #2e7d32; }
+
+.controls { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.diff-btn { background: #f0f0f0; border: 1px solid #aaa; color: #333; padding: 5px 10px; font-size: 12px; cursor: pointer; font-family: Arial, sans-serif; }
+.diff-btn.active { background: #2e7d32; border-color: #1b5e20; color: #fff; }
+.diff-btn:hover { background: #e0e0e0; }
+.gen-btn { background: #1565c0; color: #fff; border: 1px solid #0d47a1; padding: 7px 14px; font-family: Arial, sans-serif; font-size: 13px; cursor: pointer; white-space: nowrap; }
+.gen-btn:hover { background: #1259ab; }
+.gen-btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ── Page / card principal ── */
+.page { max-width: 1000px; margin: 24px auto; padding: 0 16px 60px; }
+.card { background: #fff; border: 1px solid #bbb; border-radius: 4px; padding: 18px 20px; width: 100%; }
+
+/* ── How-to ── */
+.howto { background: #f7f7f0; border: 1px solid #ddd; padding: 8px 10px; font-size: 13px; color: #444; margin-bottom: 12px; line-height: 1.5; }
+.howto .ex { margin-top: 5px; font-size: 12px; color: #2e7d32; }
+
+#status { min-height: 18px; font-size: 12px; margin-bottom: 10px; color: #555; }
+#status.loading::after { content: '...'; }
+#status.err { color: #c0392b; font-weight: bold; }
+
+.sec-label { font-size: 12px; text-transform: uppercase; color: #777; font-weight: bold; margin-bottom: 8px; }
+
+/* ── Layout del puzzle (dos columnas en desktop) ── */
+#puzzleWrap { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.puzzle-main { flex: 1 1 460px; min-width: 280px; }
+.puzzle-side { flex: 0 0 240px; border-left: 1px solid #ddd; padding-left: 22px; }
+
+/* ── RESULT CARDS ─────────────────────── */
+.cards-grid { display: grid; gap: 6px; margin-bottom: 16px; }
+.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.cols-5 { grid-template-columns: repeat(5, 1fr); }
+
+.result-card { border: 1px solid #aaa; background: #fafafa; }
+.card-top { padding: 8px 4px; text-align: center; font-size: 16px; font-weight: bold; color: #222; border-bottom: 1px solid #ccc; }
+.card-bottom { display: flex; align-items: stretch; min-height: 36px; }
+
+.pair-cell { flex: 1; display: flex; align-items: center; justify-content: center; min-width: 0; border-right: 1px solid #ccc; }
+.pair-cell:last-child { border-right: none; }
+.cell-value { width: 100%; min-height: 24px; display: flex; align-items: center; justify-content: center; font-family: Arial, sans-serif; font-size: 14px; font-weight: bold; color: #222; padding: 5px 2px; cursor: pointer; user-select: none; }
+.cell-value:hover { background: #eef3fb; }
+.cell-value.empty { color: #aaa; font-weight: normal; }
+
+.op-cell { flex: 1; display: flex; align-items: center; justify-content: center; border-right: 1px solid #ccc; font-size: 14px; font-weight: bold; color: #999; cursor: pointer; user-select: none; }
+.op-cell:hover { background: #eee; }
+.op-cell.op-set { background: #dbe9d9; color: #2e7d32; }
+
+.cols-5 .card-top { font-size: 14px; padding: 6px 2px; }
+.cols-5 .cell-value { font-size: 12px; }
+.cols-3 .card-top { font-size: 18px; padding: 10px 4px; }
+.cols-3 .cell-value { font-size: 16px; }
+
+.result-card.card-ok  { border-color: #4caf50; background: #e9f5e9; }
+.result-card.card-ok .card-top { color: #2e7d32; }
+.result-card.card-err { border-color: #e57373; background: #fbeaea; }
+.result-card.card-err .card-top { color: #c0392b; }
+
+/* ── CALCULADORA ─────────────────────── */
+.calc-wrap { background: #fafafa; border: 1px solid #ccc; padding: 12px; max-width: 320px; }
+.calc-display { background: #fff; border: 1px solid #ccc; padding: 8px 10px; margin-bottom: 8px; min-height: 46px; display: flex; flex-direction: column; justify-content: space-between; }
+.calc-expr { font-size: 11px; color: #888; min-height: 12px; }
+.calc-val  { font-size: 22px; font-weight: bold; color: #222; text-align: right; }
+.calc-btns { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.cb { border: 1px solid #aaa; padding: 9px 4px; font-family: Arial, sans-serif; font-size: 14px; cursor: pointer; }
+.cb.num  { background: #fff; color: #222; }
+.cb.num:hover { background: #f0f0f0; }
+.cb.op   { background: #dce8f5; color: #1565c0; }
+.cb.op:hover { background: #cce0f5; }
+.cb.eq   { background: #2e7d32; color: #fff; }
+.cb.eq:hover { background: #266b29; }
+.cb.clr  { background: #fbeaea; color: #c0392b; }
+.cb.clr:hover { background: #f5d6d6; }
+
+/* ── NÚMEROS DISPONIBLES ─────────────── */
+.sorted-hint-box { background: #fafafa; border: 1px solid #ccc; padding: 12px 10px; }
+.sorted-row { display: flex; gap: 6px; flex-wrap: wrap; }
+
+.sorted-item {
+  width: 40px; height: 40px;
+  border: 1px solid #aaa;
+  background: #fff;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: bold; color: #222;
+  flex-shrink: 0; position: relative; user-select: none;
+}
+
+.sorted-item.hidden-num {
+  background: #eee;
+  border: 1px dashed #999;
+  color: #888;
+  cursor: pointer;
+}
+.sorted-item.hidden-num:hover { border-color: #555; color: #444; }
+
+.sorted-item.sel-done { border: 2px solid #1565c0; color: #222; background: #eaf1fb; cursor: pointer; }
+
+.sorted-item.pair-marked { outline: 2px solid var(--pc, #999); outline-offset: 1px; }
+.pair-badge {
+  position: absolute; top: -6px; right: -6px;
+  min-width: 14px; height: 14px; padding: 0 2px;
+  border-radius: 7px;
+  background: var(--pc, #999); color: #fff;
+  font-size: 8px; font-weight: bold;
+  display: flex; align-items: center; justify-content: center;
+  line-height: 1; box-shadow: 0 0 0 1px #fff;
+}
+
+.diff-pill { font-size: 11px; background: #eee; color: #444; border: 1px solid #aaa; padding: 2px 7px; }
+
+/* ── PICKER POPUP ────────────────────── */
+#pickerPopup {
+  display: none;
+  position: fixed;
+  z-index: 200;
+  background: #fff;
+  border: 1px solid #888;
+  padding: 10px;
+  box-shadow: 1px 1px 4px rgba(0,0,0,.3);
+  max-width: 200px;
+}
+.picker-header { font-size: 12px; font-weight: bold; color: #444; text-align: center; margin-bottom: 8px; }
+.picker-grid { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; max-height: 170px; overflow-y: auto; }
+.pbtn {
+  width: 32px; height: 32px;
+  background: #fff;
+  border: 1px solid #aaa;
+  color: #222;
+  font-family: Arial, sans-serif;
+  font-size: 13px; font-weight: bold;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.pbtn:hover { background: #eee; }
+.pbtn.selected { background: #2e7d32; border-color: #1b5e20; color: #fff; }
+.pbtn.pbtn-clear { color: #c0392b; border-color: #e0a0a0; }
+.pbtn:disabled { color: #bbb; background: #f3f3f3; cursor: not-allowed; pointer-events: none; }
+
+/* ── Modal de victoria ── */
+.modal-overlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,.45);
+  z-index: 300;
+  align-items: center; justify-content: center;
+}
+.modal-box { background: #fff; border: 1px solid #bbb; padding: 24px 22px; max-width: 300px; text-align: center; }
+.modal-box h2 { font-size: 18px; font-weight: bold; color: #2e7d32; margin-bottom: 8px; }
+.modal-box p { font-size: 13px; color: #555; margin-bottom: 16px; }
+.modal-close-btn { background: #1565c0; color: #fff; border: 1px solid #0d47a1; padding: 7px 18px; font-family: Arial, sans-serif; font-size: 13px; cursor: pointer; }
+.modal-close-btn:hover { background: #1259ab; }
+
+/* ── Responsive: apilar en pantallas chicas ── */
+@media (max-width: 760px) {
+  #puzzleWrap { flex-direction: column; }
+  .puzzle-side { border-left: none; border-top: 1px solid #ddd; padding-left: 0; padding-top: 16px; flex-basis: auto; }
+  .calc-wrap { max-width: none; }
+}
+@media (max-width: 420px) {
+  .card { padding: 12px 10px; }
+  .cards-grid { gap: 4px; }
+  .sorted-item { width: 34px; height: 34px; font-size: 12px; }
+}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <span class="logo">du<span>oku</span></span>
+    <div class="controls">
+      <button class="diff-btn active" data-diff="facil">Fácil</button>
+      <button class="diff-btn" data-diff="normal">Normal</button>
+      <button class="diff-btn" data-diff="dificil">Difícil</button>
+      <button class="gen-btn" id="genBtn">Nuevo nivel</button>
+    </div>
+  </div>
+</header>
+
+<div class="page">
+  <div class="card">
+
+    <div class="howto">
+      Completá las tres celdas de cada casilla: <strong>número · operación · número</strong>. Tocá el centro para cambiar <strong>+</strong> o <strong>×</strong>.
+      <div class="ex">Los <strong>?</strong> son clicables — elegí el número correcto entre los posibles valores del rango.</div>
+    </div>
+
+    <div id="status"></div>
+
+    <div id="puzzleWrap" style="display:none">
+
+      <div class="puzzle-main">
+        <p class="sec-label">Resultados</p>
+        <div id="cardsGrid" class="cards-grid cols-4"></div>
+
+        <p class="sec-label">Calculadora</p>
+        <div class="calc-wrap">
+          <div class="calc-display">
+            <span class="calc-expr" id="calcExpr"></span>
+            <span class="calc-val"  id="calcVal">0</span>
+          </div>
+          <div class="calc-btns">
+            <button class="cb num" onclick="cN('7')">7</button>
+            <button class="cb num" onclick="cN('8')">8</button>
+            <button class="cb num" onclick="cN('9')">9</button>
+            <button class="cb op"  onclick="cO('÷')">÷</button>
+            <button class="cb num" onclick="cN('4')">4</button>
+            <button class="cb num" onclick="cN('5')">5</button>
+            <button class="cb num" onclick="cN('6')">6</button>
+            <button class="cb op"  onclick="cO('×')">×</button>
+            <button class="cb num" onclick="cN('1')">1</button>
+            <button class="cb num" onclick="cN('2')">2</button>
+            <button class="cb num" onclick="cN('3')">3</button>
+            <button class="cb op"  onclick="cO('−')">−</button>
+            <button class="cb clr" onclick="cC()">C</button>
+            <button class="cb num" onclick="cN('0')">0</button>
+            <button class="cb eq"  onclick="cE()">=</button>
+            <button class="cb op"  onclick="cO('+')">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="puzzle-side">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+          <p class="sec-label" style="margin-bottom:0">Números disponibles</p>
+          <span id="diffPill" class="diff-pill"></span>
+        </div>
+        <div class="sorted-hint-box">
+          <div id="sortedRow" class="sorted-row"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Picker popup para números ocultos -->
+<div id="pickerPopup" onclick="event.stopPropagation()">
+  <div class="picker-header" id="pickerHeader"></div>
+  <div class="picker-grid" id="pickerGrid"></div>
+</div>
+
+<!-- Modal de victoria -->
+<div id="winModal" class="modal-overlay" onclick="closeWinModal()">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <h2>¡Felicidades!</h2>
+    <p>Resolviste el puzzle completo.</p>
+    <button class="modal-close-btn" onclick="closeWinModal()">Cerrar</button>
+  </div>
+</div>
+
+<script>
+// ─── Dificultad ───────────────────────────────────────────────────
+const DIFF = {
+  facil:   { pairCount: 3, hideCount: 2, range: [1, 9],  cols: 3 },
+  normal:  { pairCount: 4, hideCount: 5, range: [1, 15], cols: 4 },
+  dificil: { pairCount: 5, hideCount: 8, range: [2, 25], cols: 5 },
+};
+
+// ─── Estado ──────────────────────────────────────────────────────
+let puzzle           = null;
+let difficulty       = 'facil';
+let hiddenSelections = {};   // sortedPool_index → valor elegido
+let openPickerIdx    = null; // key del picker actualmente abierto (o null)
+let pairColors       = {};   // pairId → índice de color asignado mientras esté resuelto
+
+const PAIR_COLORS = ['#1565c0', '#2e7d32', '#6a4c93', '#b35c00', '#00796b', '#ad1457'];
+
+// ─── Calculadora ──────────────────────────────────────────────────
+let cv = '0', cprev = null, cop = null, cjust = false;
+
+function cN(d) {
+  if (cjust) { cv = d; cjust = false; }
+  else cv = cv === '0' ? d : cv + d;
+  rCalc();
+}
+function cO(op) {
+  cprev = parseFloat(cv); cop = op; cjust = true;
+  document.getElementById('calcExpr').textContent = `${cprev} ${op}`;
+  rCalc();
+}
+function cE() {
+  if (cop === null || cprev === null) return;
+  const b = parseFloat(cv);
+  let r;
+  if (cop==='+') r=cprev+b;
+  else if (cop==='−') r=cprev-b;
+  else if (cop==='×') r=cprev*b;
+  else if (cop==='÷') { r = b===0 ? null : cprev/b; }
+  document.getElementById('calcExpr').textContent = `${cprev} ${cop} ${b} =`;
+  cv = r===null ? 'Error' : String(Math.round(r*1e9)/1e9);
+  cprev=null; cop=null; cjust=true;
+  rCalc();
+}
+function cC() { cv='0'; cprev=null; cop=null; cjust=false; document.getElementById('calcExpr').textContent=''; rCalc(); }
+function rCalc() { document.getElementById('calcVal').textContent = cv; }
+
+// ─── Dificultad ───────────────────────────────────────────────────
+document.querySelectorAll('.diff-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    difficulty = btn.dataset.diff;
+  });
+});
+
+// ─── Generar nivel ────────────────────────────────────────────────
+document.getElementById('genBtn').addEventListener('click', generateLevel);
+
+async function generateLevel() {
+  const btn = document.getElementById('genBtn');
+
+  btn.disabled = true;
+  document.getElementById('puzzleWrap').style.display = 'none';
+  closeWinModal();
+  closePicker();
+  puzzle           = null;
+  hiddenSelections = {};
+  cC();
+
+  setStatus('Generando nivel', 'loading');
+
+  let result = null, attempts = 0;
+  while (!result && attempts < 30) {
+    attempts++;
+    try {
+      const data = generateLocally(difficulty);
+      result = buildPuzzle(data, difficulty);
+    } catch (_) {}
+  }
+
+  if (!result) {
+    setStatus('No se pudo generar. Intentá de nuevo.', 'err');
+    btn.disabled = false; return;
+  }
+
+  await sleep(200);
+  puzzle = result;
+  renderPuzzle(puzzle);
+  setStatus('');
+  document.getElementById('puzzleWrap').style.display = 'flex';
+  btn.disabled = false;
+}
+
+// ─── Generación local ─────────────────────────────────────────────
+function generateLocally(diff) {
+  const [min, max] = DIFF[diff].range;
+  const pc = DIFF[diff].pairCount;
+  let pairs = [], used = new Set();
+  for (let t = 0; t < 20000 && pairs.length < pc; t++) {
+    const a = randInt(min, max), b = randInt(min, max);
+    if (a === b) continue;
+    const s = a+b, p = a*b;
+    if (s===p || used.has(s) || used.has(p)) continue;
+    pairs.push({a,b}); used.add(s); used.add(p);
+  }
+  if (pairs.length < pc) throw new Error('Agotado');
+  return { pairs };
+}
+
+// ─── Unicidad ────────────────────────────────────────────────────
+function findAllSolutions(results) {
+  const n=results.length, tp=n/2;
+  const cands=[];
+  for (let i=0;i<n;i++) for (let j=0;j<n;j++) {
+    if (i===j) continue;
+    const s=results[i], p=results[j];
+    if (s<=0||p<=0||s*s<4*p) continue;
+    const disc=s*s-4*p, sq=Math.round(Math.sqrt(disc));
+    if (sq*sq!==disc||(s-sq)%2!==0) continue;
+    const a=(s-sq)/2, b=(s+sq)/2;
+    if (a<=0||a>b) continue;
+    cands.push({si:i,pi:j,a,b});
+  }
+  const sols=[];
+  function bt(used,pairs) {
+    if (pairs.length===tp){sols.push(1);return;}
+    let ff=-1; for(let k=0;k<n;k++){if(!used.has(k)){ff=k;break;}}
+    if (ff<0) return;
+    for (const c of cands) {
+      if (c.si!==ff||used.has(c.pi)) continue;
+      used.add(c.si);used.add(c.pi);pairs.push(c);
+      bt(used,pairs);
+      if (sols.length>1) return;
+      pairs.pop();used.delete(c.si);used.delete(c.pi);
+    }
+  }
+  bt(new Set(),[]);
+  return sols;
+}
+
+// ─── Construir puzzle ─────────────────────────────────────────────
+function buildPuzzle(data, diff) {
+  const cfg = DIFF[diff];
+  if (!Array.isArray(data.pairs)||data.pairs.length!==cfg.pairCount)
+    throw new Error(`Necesito ${cfg.pairCount} pares`);
+
+  const pairs = data.pairs.map(p=>({a:Math.min(p.a,p.b),b:Math.max(p.a,p.b)}));
+  const results = pairs.flatMap(p=>[p.a+p.b,p.a*p.b]);
+  const ps = cfg.pairCount*2;
+
+  if (new Set(results).size!==ps) throw new Error('Resultados repetidos');
+  pairs.forEach(p=>{if(p.a+p.b===p.a*p.b) throw new Error('Par inválido');});
+  if (findAllSolutions(results).length!==1) throw new Error('No única');
+
+  const rawCards = pairs.flatMap((p,pi)=>[
+    {result:p.a+p.b,correctA:p.a,correctB:p.b,correctOp:'+',pairId:pi},
+    {result:p.a*p.b,correctA:p.a,correctB:p.b,correctOp:'×',pairId:pi},
+  ]);
+  const cards = shuffle(rawCards);
+
+  const rawPoolMeta = pairs.flatMap((p,pi)=>[{value:p.a,pairId:pi},{value:p.b,pairId:pi}])
+                           .sort((x,y)=>x.value-y.value);
+  const rawPool   = rawPoolMeta.map(o=>o.value);
+  const maxResult = Math.max(...results);   // cota superior natural del puzzle
+  const hiddenSet = new Set(shuffle([...Array(ps).keys()]).slice(0,cfg.hideCount));
+
+  const sortedPool = rawPoolMeta.map(({value,pairId},i)=>{
+    if (!hiddenSet.has(i)) return {value,visible:true,pairId};
+    let lo=1;
+    for(let j=i-1;j>=0;j--){if(!hiddenSet.has(j)){lo=rawPool[j];break;}}
+    let hi=null;
+    for(let j=i+1;j<rawPool.length;j++){if(!hiddenSet.has(j)){hi=rawPool[j];break;}}
+    // Sin vecino derecho visible → el máximo posible es el resultado más alto del puzzle
+    if (hi===null) hi=maxResult;
+    return {value,visible:false,lo,hi,pairId};
+  });
+
+  const pairSlots = {};
+  sortedPool.forEach((item,i)=>{ (pairSlots[item.pairId] ??= []).push(i); });
+
+  return {cards, sortedPool, cols:cfg.cols, pairSlots};
+}
+
+// ─── Render ───────────────────────────────────────────────────────
+function renderPuzzle(p) {
+  hiddenSelections = {};
+  pairColors = {};
+
+  const grid = document.getElementById('cardsGrid');
+  grid.className = `cards-grid cols-${p.cols}`;
+  grid.innerHTML = '';
+  p.cards.forEach((card,ci) => grid.appendChild(makeCard(card,ci)));
+
+  const cfg = DIFF[difficulty];
+  const vis = cfg.pairCount*2 - cfg.hideCount;
+  document.getElementById('diffPill').textContent = `${vis} de ${cfg.pairCount*2} visibles`;
+
+  const row = document.getElementById('sortedRow');
+  row.innerHTML = '';
+  p.sortedPool.forEach((item,i) => {
+    const el = document.createElement('div');
+    if (item.visible) {
+      el.className = 'sorted-item';
+      el.textContent = item.value;
+    } else {
+      el.className = 'sorted-item hidden-num';
+      el.innerHTML = '?';
+      el.dataset.poolIdx = i;
+      el.dataset.lo  = item.lo;
+      el.dataset.hi  = item.hi;
+      el.dataset.correct = item.value;
+
+      el.onclick = (e) => {
+        e.stopPropagation();
+        openPicker(i, item.lo, item.hi, item.value, el);
+      };
+    }
+    row.appendChild(el);
+  });
+
+  closeWinModal();
+  updatePairIndicators();
+}
+
+// ─── Cards ────────────────────────────────────────────────────────
+function makeCard(card, ci) {
+  const el = document.createElement('div');
+  el.className='result-card'; el.dataset.card=ci;
+
+  const top=document.createElement('div');
+  top.className='card-top'; top.textContent=card.result;
+  el.appendChild(top);
+
+  const bot=document.createElement('div'); bot.className='card-bottom';
+
+  const mkCell=(role)=>{
+    const cell=document.createElement('div'); cell.className='pair-cell';
+    const val=document.createElement('div');
+    val.className='cell-value empty'; val.textContent='?'; val.dataset.role=role;
+    val.addEventListener('click',e=>{ e.stopPropagation(); openValuePicker(ci,role,val); });
+    cell.appendChild(val); return cell;
+  };
+
+  const opCell=document.createElement('div');
+  opCell.className='op-cell'; opCell.dataset.op=''; opCell.textContent='?';
+  opCell.addEventListener('click',()=>{
+    const ops={'':'+','+':'×','×':''};
+    const next=ops[opCell.dataset.op]??'';
+    opCell.dataset.op=next;
+    opCell.textContent=next||'?';
+    opCell.classList.toggle('op-set',next!=='');
+    onCardChange(ci);
+  });
+
+  bot.appendChild(mkCell('a'));
+  bot.appendChild(opCell);
+  bot.appendChild(mkCell('b'));
+  el.appendChild(bot);
+  return el;
+}
+
+// ─── Validación cards ────────────────────────────────────────────
+function onCardChange(ci) {
+  validateCard(ci);
+  updatePairIndicators();
+  checkWin();
+}
+function validateCard(ci) {
+  const el=document.querySelector(`[data-card="${ci}"]`); if(!el) return;
+  const numA=getN(el,'a'), numB=getN(el,'b');
+  const op=el.querySelector('.op-cell').dataset.op;
+  el.classList.remove('card-ok','card-err');
+  if(numA===null||numB===null||!op) return;
+  const computed=op==='+'?numA+numB:numA*numB;
+  el.classList.add(computed===puzzle.cards[ci].result?'card-ok':'card-err');
+}
+function getN(el,role){
+  const cellEl=el.querySelector(`.cell-value[data-role="${role}"]`);
+  if(!cellEl) return null;
+  const t=cellEl.textContent.trim();
+  if(t===''||t==='?') return null;
+  const v=parseInt(t,10); return isNaN(v)?null:v;
+}
+
+// ─── Indicadores visuales de pares resueltos ─────────────────────
+function updatePairIndicators() {
+  if (!puzzle) return;
+
+  const activeOps = {}; // pairId → Set de operadores actualmente correctos
+  puzzle.cards.forEach((card,ci) => {
+    const el = document.querySelector(`[data-card="${ci}"]`);
+    if (el && el.classList.contains('card-ok')) {
+      (activeOps[card.pairId] ??= new Set()).add(card.correctOp);
+    }
+  });
+
+  // Liberar colores de pares que ya no están activos
+  Object.keys(pairColors).forEach(pidStr => {
+    if (!activeOps[pidStr]) delete pairColors[pidStr];
+  });
+
+  // Asignar color a pares nuevos, evitando los colores ya en uso
+  Object.keys(activeOps).forEach(pidStr => {
+    if (pairColors[pidStr] === undefined) {
+      const used = new Set(Object.values(pairColors));
+      let idx = 0;
+      while (used.has(idx) && idx < PAIR_COLORS.length - 1) idx++;
+      pairColors[pidStr] = idx;
+    }
+  });
+
+  // Limpiar marcas previas
+  const row = document.getElementById('sortedRow');
+  Array.from(row.children).forEach(el => {
+    el.classList.remove('pair-marked');
+    el.style.removeProperty('--pc');
+    el.querySelectorAll('.pair-badge').forEach(b => b.remove());
+  });
+
+  // Volver a pintar las marcas vigentes (sin revelar números aún no descubiertos)
+  Object.entries(activeOps).forEach(([pidStr, ops]) => {
+    const color = PAIR_COLORS[pairColors[pidStr] % PAIR_COLORS.length];
+    const slots = puzzle.pairSlots[pidStr] || [];
+    const label = ['+','×'].filter(op => ops.has(op)).join('');
+    slots.forEach(idx => {
+      const item = puzzle.sortedPool[idx];
+      if (!item.visible && hiddenSelections[idx] === undefined) return;
+      const el = row.children[idx];
+      if (!el) return;
+      el.classList.add('pair-marked');
+      el.style.setProperty('--pc', color);
+      const badge = document.createElement('span');
+      badge.className = 'pair-badge';
+      badge.textContent = label;
+      el.appendChild(badge);
+    });
+  });
+}
+
+// ─── Picker de números ocultos ───────────────────────────────────
+function positionPopup(popup, anchorEl) {
+  popup.style.display = 'block';
+  const rect   = anchorEl.getBoundingClientRect();
+  const popW   = 196;
+  let   left   = rect.left + rect.width/2 - popW/2;
+  if (left < 8) left = 8;
+  if (left + popW > window.innerWidth - 8) left = window.innerWidth - popW - 8;
+
+  let top = rect.top - popup.offsetHeight - 10;
+  if (top < 8) top = rect.bottom + 10;
+
+  popup.style.left = left + 'px';
+  popup.style.top  = top  + 'px';
+}
+
+function openPicker(poolIdx, lo, hi, correctVal, anchorEl) {
+  const key = 'hidden-' + poolIdx;
+  // Si ya está abierto el picker de esta misma casilla, un segundo click la cierra
+  if (openPickerIdx === key) { closePicker(); return; }
+
+  closePicker();
+  openPickerIdx = key;
+
+  const popup   = document.getElementById('pickerPopup');
+  const header  = document.getElementById('pickerHeader');
+  const grid    = document.getElementById('pickerGrid');
+  const current = hiddenSelections[poolIdx];
+
+  header.textContent = `¿Cuál es? (${lo} a ${hi})`;
+  grid.innerHTML = '';
+
+  for (let n = lo; n <= hi; n++) {
+    const btn = document.createElement('button');
+    btn.className = 'pbtn' + (current===n?' selected':'');
+    btn.textContent = n;
+    btn.addEventListener('click', () => {
+      selectHidden(poolIdx, n, correctVal, anchorEl);
+      closePicker();
+    });
+    grid.appendChild(btn);
+  }
+
+  positionPopup(popup, anchorEl);
+}
+
+// ─── Picker de valores para las casillas de resultado ────────────
+function openValuePicker(ci, role, anchorEl) {
+  const key = `cell-${ci}-${role}`;
+  if (openPickerIdx === key) { closePicker(); return; }
+
+  closePicker();
+  openPickerIdx = key;
+
+  const popup    = document.getElementById('pickerPopup');
+  const header   = document.getElementById('pickerHeader');
+  const grid     = document.getElementById('pickerGrid');
+  const currentI = anchorEl.dataset.poolIdx;
+
+  header.textContent = 'Elegí un número';
+  grid.innerHTML = '';
+
+  // Mismo orden que "Números disponibles", incluyendo los ? sin descubrir
+  // (deshabilitados) para poder distinguir números repetidos por su posición.
+  puzzle.sortedPool.forEach((item,i) => {
+    const known = item.visible ? item.value : hiddenSelections[i];
+    const btn = document.createElement('button');
+    btn.className = 'pbtn';
+    if (known === undefined) {
+      btn.textContent = '?';
+      btn.disabled = true;
+    } else {
+      btn.textContent = known;
+      if (String(i) === currentI) btn.classList.add('selected');
+      btn.addEventListener('click', () => {
+        anchorEl.textContent = known;
+        anchorEl.dataset.poolIdx = i;
+        anchorEl.classList.remove('empty');
+        closePicker();
+        onCardChange(ci);
+      });
+    }
+    grid.appendChild(btn);
+  });
+
+  const clearBtn = document.createElement('button');
+  clearBtn.className = 'pbtn pbtn-clear';
+  clearBtn.textContent = '✕';
+  clearBtn.title = 'Borrar';
+  clearBtn.addEventListener('click', () => {
+    anchorEl.textContent = '?';
+    delete anchorEl.dataset.poolIdx;
+    anchorEl.classList.add('empty');
+    closePicker();
+    onCardChange(ci);
+  });
+  grid.appendChild(clearBtn);
+
+  positionPopup(popup, anchorEl);
+}
+
+function selectHidden(poolIdx, value, correctVal, el) {
+  hiddenSelections[poolIdx] = value;
+
+  // No mostramos si está bien o mal: solo que ya fue respondido
+  el.classList.remove('hidden-num');
+  el.classList.add('sel-done');
+
+  el.textContent = value;
+
+  // Reasignar click para poder cambiar la selección
+  el.onclick = (e) => {
+    e.stopPropagation();
+    openPicker(poolIdx, parseInt(el.dataset.lo), parseInt(el.dataset.hi), correctVal, el);
+  };
+
+  updatePairIndicators();
+  checkWin();
+}
+
+function closePicker() {
+  document.getElementById('pickerPopup').style.display = 'none';
+  openPickerIdx = null;
+}
+document.addEventListener('click', closePicker);
+
+// ─── Condición de victoria ───────────────────────────────────────
+function checkWin() {
+  if (!puzzle) return;
+
+  // 1. Todas las cards correctas
+  const cardsOk = puzzle.cards.every((_,ci) =>
+    document.querySelector(`[data-card="${ci}"]`)?.classList.contains('card-ok')
+  );
+
+  // 2. Todos los números ocultos identificados correctamente
+  const hiddenOk = puzzle.sortedPool.every((item,i) => {
+    if (item.visible) return true;
+    return hiddenSelections[i] === item.value;
+  });
+
+  if (cardsOk && hiddenOk) setTimeout(showSuccess, 380);
+}
+
+// ─── Éxito ───────────────────────────────────────────────────────
+function showSuccess() {
+  document.getElementById('winModal').style.display = 'flex';
+}
+function closeWinModal() {
+  document.getElementById('winModal').style.display = 'none';
+}
+
+// ─── Utils ───────────────────────────────────────────────────────
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function randInt(a,b){return Math.floor(Math.random()*(b-a+1))+a;}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function setStatus(m,c=''){const e=document.getElementById('status');e.textContent=m;e.className=c;}
+</script>
+</body>
+</html>
